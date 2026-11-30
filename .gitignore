@@ -1,0 +1,23 @@
+# Segredos locais: nunca versionar o .env (use .env.example como modelo)
+.env
+
+# Ambiente virtual
+.venv/
+
+# Caches do Python e das ferramentas
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+
+# Artefatos de build e metadados de instalação
+*.egg-info/
+build/
+dist/
+
+# Material de apoio do palestrante e configuração do editor
+docs/
+.vscode/
+.kiro/specs/

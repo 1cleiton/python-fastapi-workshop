@@ -1,0 +1,100 @@
+{
+  "tags": [
+    "step-1-start",
+    "step-1-done",
+    "step-2-start",
+    "step-2-done",
+    "step-3-start",
+    "step-3-done"
+  ],
+  "run_tags": [
+    "step-1-done",
+    "step-2-start",
+    "step-2-done",
+    "step-3-start",
+    "step-3-done"
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "live": "Live 1: primeira API e Pydantic",
+      "start_tag": "step-1-start",
+      "done_tag": "step-1-done",
+      "essential_items": [
+        "app/main.py",
+        "app/api/routes/health.py",
+        "app/schemas/health.py",
+        "app/schemas/summary.py",
+        "app/api/routes/summaries.py"
+      ],
+      "cuttable_items": [
+        "tests/conftest.py",
+        "tests/test_health.py",
+        "tests/test_summaries.py",
+        "tests/test_schemas.py"
+      ],
+      "modified_items": []
+    },
+    {
+      "step": 2,
+      "live": "Live 2: configuração e logs em JSON",
+      "start_tag": "step-2-start",
+      "done_tag": "step-2-done",
+      "essential_items": [
+        "app/core/config.py",
+        "app/core/log_formatter.py"
+      ],
+      "cuttable_items": [
+        "app/core/log_setup.py",
+        "app/core/request_id.py",
+        "tests/test_settings.py",
+        "tests/test_log_formatter.py",
+        "tests/test_request_id.py"
+      ],
+      "modified_items": [
+        "app/main.py",
+        "app/core/__init__.py",
+        "tests/conftest.py"
+      ]
+    },
+    {
+      "step": 3,
+      "live": "Live 3: integração com LLM",
+      "start_tag": "step-3-start",
+      "done_tag": "step-3-done",
+      "essential_items": [
+        "app/providers/base.py",
+        "app/providers/gemini.py",
+        "app/providers/factory.py",
+        "app/services/summary.py",
+        "app/api/deps.py",
+        "app/api/errors.py"
+      ],
+      "cuttable_items": [
+        "app/schemas/llm.py",
+        "app/schemas/errors.py",
+        "app/core/security.py",
+        "app/providers/gemini_wire.py",
+        "app/providers/prompts.py",
+        "app/providers/fake.py",
+        "app/lifespan.py",
+        "tests/test_summary_service.py",
+        "tests/test_errors.py",
+        "tests/test_gemini_provider.py",
+        "tests/test_fake_provider.py",
+        "tests/test_security.py",
+        "tests/test_architecture.py",
+        "tests/test_code_style.py"
+      ],
+      "modified_items": [
+        "app/main.py",
+        "app/core/config.py",
+        "app/api/routes/summaries.py",
+        ".env.example",
+        "tests/conftest.py",
+        "tests/test_settings.py",
+        "tests/test_summaries.py"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+# Configuração do projeto Summary_API (workshop Python + FastAPI).
+#
+# Este arquivo é a única fonte de dependências do repositório. O mesmo conjunto
+# vale para todas as tags (step-1-start até step-3-done), então uma única
+# execução de `make install` serve a todas as etapas.
+[build-system]
+# Backend de build mínimo, necessário para `uv sync` e `pip install -e .`.
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "summary-api"
+version = "0.1.0"
+description = "API resumidora de textos com FastAPI, Pydantic e integração com LLM (material do workshop)."
+# Versão mínima do Python exigida pelo workshop.
+requires-python = ">=3.11"
+# Dependências de execução.
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn>=0.30,<1.0",
+    "pydantic>=2.7,<3.0",
+    "pydantic-settings>=2.3,<3.0",
+    "httpx>=0.27,<1.0",
+]
+
+[project.optional-dependencies]
+# Desenvolvimento e testes: `make install` instala com `pip install -e ".[dev]"`.
+dev = [
+    "pytest>=8.2,<9.0",
+    "pytest-asyncio>=0.23,<2.0",
+    "respx>=0.21,<1.0",
+    "hypothesis>=6.100,<7.0",
+    "ruff>=0.5,<1.0",
+    "mypy>=1.10,<2.0",
+]
+
+[tool.setuptools.packages.find]
+# Só o pacote da aplicação entra no pacote instalável; scripts/, tests/ e
+# samples/ ficam de fora para evitar a descoberta automática ambígua.
+include = ["app*"]
+
+[tool.pytest.ini_options]
+# Testes assíncronos rodam sem precisar do decorador @pytest.mark.asyncio.
+asyncio_mode = "auto"
+testpaths = ["tests"]
+# Permite que os testes importem módulos de scripts/ (verify_tags, check_env...).
+pythonpath = ["scripts"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+# E/F: erros e pyflakes; I: ordenação de imports; UP: sintaxe moderna do Python;
+# B: bugbear; SIM: simplificações; C4: comprehensions; PT: boas práticas do pytest;
+# RUF: regras do Ruff; FAST: boas práticas do FastAPI; ASYNC: armadilhas de async.
+select = ["E", "F", "I", "UP", "B", "SIM", "C4", "PT", "RUF", "FAST", "ASYNC"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["app"]
