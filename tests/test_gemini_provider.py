@@ -308,7 +308,8 @@ def test_system_prompt_asks_for_complete_sentence_and_limited_justification() ->
     assert "títulos" in prompt
     assert "palavras-chave" in prompt
     assert "nunca o ultrapasse" in prompt
-    assert "pequeno demais" in prompt
+    assert "pontos principais" in prompt
+    assert "ficar de fora" in prompt
 
 
 # Property 7: Robustez do parser do Gemini
