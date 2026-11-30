@@ -301,6 +301,16 @@ def test_system_prompt_has_limit_and_justification_rules(max_words: int) -> None
     assert "null" in prompt
 
 
+def test_system_prompt_asks_for_complete_sentence_and_limited_justification() -> None:
+    prompt = build_system_prompt(10)
+
+    assert "frase completa" in prompt
+    assert "títulos" in prompt
+    assert "palavras-chave" in prompt
+    assert "nunca o ultrapasse" in prompt
+    assert "pequeno demais" in prompt
+
+
 # Property 7: Robustez do parser do Gemini
 # Validates: Requirements 4.3, 4.4
 json_values = st.recursive(
