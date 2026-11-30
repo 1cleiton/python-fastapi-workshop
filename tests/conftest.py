@@ -1,13 +1,15 @@
 """Fixtures compartilhadas pelos testes."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
 import httpx
 import pytest
 from fastapi import FastAPI
 
+from app.api.deps import get_provider
 from app.core.config import Settings
 from app.main import create_app
+from app.providers.base import LLMProvider
 
 
 @pytest.fixture
@@ -18,13 +20,17 @@ def settings() -> Settings:
         service_name="test",
         environment="test",
         log_level="INFO",
+        llm_provider="fake",
     )
 
 
 @pytest.fixture
-def app(settings: Settings) -> FastAPI:
-    """Aplicação criada com a configuração de teste."""
-    return create_app(settings)
+async def app(settings: Settings) -> AsyncIterator[FastAPI]:
+    """Aplicação com o lifespan ativo (o ASGITransport não o executa)."""
+    app = create_app(settings)
+    async with app.router.lifespan_context(app):
+        yield app
+    app.dependency_overrides.clear()
 
 
 @pytest.fixture
@@ -33,3 +39,13 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
+
+
+@pytest.fixture
+def use_provider(app: FastAPI) -> Callable[[LLMProvider], None]:
+    """Troca o provider da aplicação por um de teste."""
+
+    def _use(provider: LLMProvider) -> None:
+        app.dependency_overrides[get_provider] = lambda: provider
+
+    return _use
