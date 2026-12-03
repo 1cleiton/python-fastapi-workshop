@@ -16,6 +16,8 @@ ROOT_PACKAGE = "app"
 
 CONCRETE_PROVIDERS = (
     "app.providers.gemini",
+    "app.providers.flow",
+    "app.providers.flow_wire",
     "app.providers.fake",
     "app.providers.factory",
 )
@@ -45,7 +47,13 @@ SCHEMAS = LayerRule(allowed_external=("pydantic",), allowed_project=("app.schema
 PROVIDERS = LayerRule(forbidden=("fastapi", "starlette", "app.api", "app.services"))
 SERVICES = LayerRule(
     allowed_project=("app.providers.base", "app.schemas", "app.core", "app.services"),
-    forbidden=("fastapi", "starlette", "httpx"),
+    forbidden=(
+        "fastapi",
+        "starlette",
+        "httpx",
+        "app.providers.flow",
+        "app.providers.flow_wire",
+    ),
 )
 ROUTES = LayerRule(
     allowed_project=("app.services", "app.schemas", "app.api.deps", "app.api.errors"),
@@ -53,7 +61,14 @@ ROUTES = LayerRule(
 )
 API_OTHER = LayerRule(forbidden=(*CONCRETE_PROVIDERS, "httpx"))
 # Só o deps.py liga a factory; os providers concretos ficam atrás dela.
-DEPS = LayerRule(forbidden=("app.providers.gemini", "app.providers.fake"))
+DEPS = LayerRule(
+    forbidden=(
+        "app.providers.gemini",
+        "app.providers.flow",
+        "app.providers.flow_wire",
+        "app.providers.fake",
+    )
+)
 
 LAYER_RULES = {
     "core": CORE,
@@ -62,7 +77,7 @@ LAYER_RULES = {
     "services": SERVICES,
 }
 
-SECRET_ACCESS_ALLOWED = frozenset({"providers/gemini.py"})
+SECRET_ACCESS_ALLOWED = frozenset({"providers/gemini.py", "providers/flow.py"})
 SETTINGS_GETTER_ALLOWED = frozenset({"core/config.py", "core/__init__.py", "main.py"})
 
 
@@ -165,7 +180,7 @@ def test_every_layer_has_python_files() -> None:
 
 
 @pytest.mark.parametrize("relative", app_files(), ids=lambda p: p.as_posix())
-def test_get_secret_value_only_in_gemini_provider(relative: Path) -> None:
+def test_get_secret_value_only_in_gemini_and_flow_providers(relative: Path) -> None:
     if relative.as_posix() in SECRET_ACCESS_ALLOWED:
         return
     assert references(_read(relative), "get_secret_value") == []
@@ -180,6 +195,22 @@ def test_get_settings_only_in_config_core_init_and_main(relative: Path) -> None:
 
 def test_gemini_provider_uses_get_secret_value() -> None:
     assert references(_read(Path("providers/gemini.py")), "get_secret_value")
+
+
+def test_flow_provider_uses_get_secret_value() -> None:
+    assert references(_read(Path("providers/flow.py")), "get_secret_value")
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [Path("providers/flow.py"), Path("providers/flow_wire.py")],
+    ids=lambda p: p.as_posix(),
+)
+def test_flow_modules_do_not_import_web_or_upper_layers(relative: Path) -> None:
+    module, is_package = module_name(relative)
+    names = imported_names(_read(relative), module, is_package)
+    banned = ("fastapi", "starlette", "app.api", "app.services")
+    assert [n for n in names if any(matches(n, b) for b in banned)] == []
 
 
 # Os testes abaixo provam que cada verificação pega uma violação sintética.
@@ -230,7 +261,21 @@ def violations_for(layer_file: str, source: str) -> list[str]:
         ),
         ("api/routes/x.py", "import httpx", "httpx"),
         ("api/errors.py", "import httpx", "httpx"),
+        ("services/x.py", "from app.providers.flow import FlowProvider", "flow"),
+        (
+            "services/x.py",
+            "from app.providers.flow_wire import ChatMessage",
+            "flow_wire",
+        ),
+        ("api/routes/x.py", "from app.providers.flow import FlowProvider", "flow"),
+        (
+            "api/routes/x.py",
+            "from app.providers.flow_wire import ChatCompletionResponse",
+            "flow_wire",
+        ),
         ("api/deps.py", "from app.providers.fake import FakeProvider", "fake"),
+        ("api/deps.py", "from app.providers.flow import FlowProvider", "flow"),
+        ("api/deps.py", "from app.providers.flow_wire import ChatMessage", "flow_wire"),
     ],
 )
 def test_rule_catches_synthetic_violation(
@@ -290,7 +335,7 @@ def test_import_of_submodule_through_package_is_checked() -> None:
 @pytest.mark.parametrize(
     "source",
     [
-        "key = settings.gemini_api_key.get_secret_value()",
+        "key = settings.api_key.get_secret_value()",
         "from x import get_secret_value",
         "value = get_secret_value",
     ],

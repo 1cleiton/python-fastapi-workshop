@@ -47,8 +47,10 @@ Estes termos aparecem neste README, nos comentários do código e nas mensagens 
 | Projeto de referência | O conteúdo da `step-3-done`. O script `scripts/export_reference.py` o exporta para um diretório, sem o histórico do Git. |
 | Manifest | O arquivo `scripts/tags_manifest.json`. Lista as seis tags e, por Step, os arquivos essenciais, cortáveis e modificados. |
 | Verifier | O script `scripts/verify_tags.py`. Confere as seis tags com base no Manifest. É uma ferramenta do palestrante. |
-| Provider | Classe que fala com um LLM. Neste projeto há dois: `GeminiProvider` (real) e `FakeProvider` (simulado, sem rede). |
-| Factory de providers | A função `build_provider`, que escolhe o provider a partir de `LLM_PROVIDER`. |
+| Provider | Classe que fala com um LLM. Neste projeto há três: `GeminiProvider` (real, API do Gemini), `FlowProvider` (real, API de chat do Flow, com `LLM_PROVIDER=flow`) e `FakeProvider` (simulado, sem rede). |
+| Factory de providers | A função `build_provider`, que escolhe o provider a partir de `LLM_PROVIDER` (`gemini`, `flow` ou `fake`). |
+| `API_KEY` | Variável de ambiente com a chave do provider escolhido (Gemini ou Flow). Substitui a antiga `GEMINI_API_KEY`. |
+| `MODEL` | Variável de ambiente com o nome do modelo do provider escolhido. Substitui a antiga `GEMINI_MODEL`. Não tem valor padrão. |
 | Cliente HTTP compartilhado | Um único `httpx.AsyncClient`, criado quando a API inicia e fechado quando ela encerra, usado pelas chamadas ao provider. |
 | Sample_Text | Um dos três textos de exemplo do diretório `samples/`. |
 
@@ -321,6 +323,7 @@ Se for necessário corrigir algo depois da publicação, a correção é publica
 Correções publicadas:
 
 - Republicação das seis tags pela refatoração do modelo: as seis tags (`step-1-start`, `step-1-done`, `step-2-start`, `step-2-done`, `step-3-start` e `step-3-done`) foram republicadas, com o histórico reescrito, antes do workshop. O motivo é que a refatoração mudou o repositório inteiro: a estrutura de pastas passou a ser em camadas (`api`, `services`, `providers`, `schemas` e `core`), `POST /summaries` ganhou um novo contrato de resposta (os seis campos `text`, `summary`, `max_words`, `word_count`, `provider` e `justification`) e o código passou a usar nomes em inglês, com comentários em português. Além disso, cada Step passou a conter só o código dela, e os arquivos cortáveis passaram a existir somente na Done_Tag. Nada disso cabia em uma correção pontual.
+- Provider Flow e variáveis `API_KEY` e `MODEL`: as mudanças da spec `flow-provider-and-generic-envs` (o `FlowProvider` e a troca de `GEMINI_API_KEY` e `GEMINI_MODEL` por `API_KEY` e `MODEL`) ficam em commits acima da `step-3-done`, no branch `develop`. Nenhuma das seis tags foi movida, apagada ou recriada. O conteúdo das tags continua com os nomes `GEMINI_API_KEY` e `GEMINI_MODEL`: quem usa `make start`, `make done` ou `git checkout` em uma tag vê esses nomes no `.env.example`, em `Settings` e nos testes. As seções deste README descrevem os nomes novos (`API_KEY` e `MODEL`), que valem no `develop`. Se você estiver em uma tag, use os nomes antigos no `.env`.
 - O que fazer se você clonou o repositório antes da republicação: atualize as tags com `git fetch --tags --force`. Sem o `--force`, o Git mantém as tags antigas, porque elas apontam para commits diferentes. Se você continuou a partir de uma tag antiga em um branch seu, esse branch continua com o histórico antigo. Para ver a diferença, rode `git diff <hash-antigo> step-N-done`. O mais simples é criar um branch novo a partir da tag atual: `git switch -c <nome> step-N-done`.
 
 ## 9. Arquivos que mudam por Step
@@ -465,14 +468,16 @@ As variáveis do `.env.example` (e do seu `.env`) são lidas por `Settings`:
 | `SERVICE_NAME` | Nome do serviço nos logs em JSON. | `summary-api` |
 | `ENV` | Ambiente de execução, por exemplo `dev` ou `prod`. | `dev` |
 | `LOG_LEVEL` | Nível de log: `DEBUG`, `INFO`, `WARNING`, `ERROR` ou `CRITICAL`. | `INFO` |
-| `LLM_PROVIDER` | Provider usado nos resumos: `fake` ou `gemini`. A partir da Step 3. | `fake` |
-| `GEMINI_API_KEY` | Chave da API do Gemini. Obrigatória só com `LLM_PROVIDER=gemini`. Deixe vazia no `.env.example`. A partir da Step 3. | vazia |
-| `GEMINI_MODEL` | Modelo do Gemini. A partir da Step 3. | `gemini-4-hydrogen` |
+| `LLM_PROVIDER` | Provider usado nos resumos: `fake`, `gemini` ou `flow`. Maiúsculas, minúsculas e espaços nas pontas são ignorados. A partir da Step 3. | `fake` |
+| `API_KEY` | Chave do provider escolhido (Gemini ou Flow). Obrigatória com `LLM_PROVIDER=gemini` ou `LLM_PROVIDER=flow`. Deixe vazia no `.env.example`. Com `fake`, pode ficar vazia. A partir da Step 3. | vazia |
+| `MODEL` | Nome do modelo do provider escolhido. Obrigatório com `LLM_PROVIDER=gemini` ou `LLM_PROVIDER=flow`, porque o modelo de um provider não serve para o outro. Com `fake`, pode ficar vazio. A partir da Step 3. | vazio (sem modelo padrão) |
 | `LLM_TIMEOUT_SECONDS` | Tempo máximo, em segundos, de cada chamada ao LLM. A partir da Step 3. | `10` |
 
-O modelo padrão `gemini-4-hydrogen` foi definido pelo palestrante. Se ele não estiver disponível para a sua chave, troque o valor de `GEMINI_MODEL` no `.env`.
+`API_KEY` e `MODEL` valem para qualquer provider real: para trocar de provider, mude só `LLM_PROVIDER`, `API_KEY` e `MODEL`. O `.env.example` traz, em comentários, exemplos de valores de `MODEL` para cada provider.
 
-Um valor inválido em `LOG_LEVEL` ou `LLM_PROVIDER` faz a API falhar ao iniciar, com uma mensagem clara.
+Aviso de migração: se o seu `.env` ainda tem `GEMINI_API_KEY` e `GEMINI_MODEL`, renomeie as duas variáveis para `API_KEY` e `MODEL`, mantendo os valores. Os nomes antigos não têm alias de compatibilidade: a API os ignora, e com `LLM_PROVIDER=gemini` ela falha ao iniciar citando `API_KEY`.
+
+Um valor inválido em `LOG_LEVEL` ou `LLM_PROVIDER`, ou uma `API_KEY` ou `MODEL` vazios com `LLM_PROVIDER=gemini` ou `LLM_PROVIDER=flow`, faz a API falhar ao iniciar, com uma mensagem clara.
 
 ## 11. Plano B: `LLM_PROVIDER=fake`
 
@@ -628,10 +633,14 @@ Passo a passo:
 4. Abra o arquivo `.env` na raiz do repositório e preencha:
    ```
    LLM_PROVIDER=gemini
-   GEMINI_API_KEY=cole-sua-chave-aqui
+   API_KEY=cole-sua-chave-aqui
+   MODEL=nome-do-modelo-gemini
    ```
+   O `MODEL` não tem valor padrão: informe um modelo do Gemini disponível para a sua chave (veja a lista no Google AI Studio).
 5. Reinicie a API com `make run`.
-6. Se a chave estiver vazia (ou só com espaços) com `LLM_PROVIDER=gemini`, a API não inicia e a mensagem de erro cita `GEMINI_API_KEY`. A mensagem nunca mostra o valor da chave.
+6. Se a chave ou o modelo estiverem vazios (ou só com espaços) com `LLM_PROVIDER=gemini`, a API não inicia e a mensagem de erro cita `API_KEY` ou `MODEL`. A mensagem nunca mostra o valor da chave.
+
+Se o seu `.env` é antigo e usa `GEMINI_API_KEY` e `GEMINI_MODEL`, renomeie as duas variáveis para `API_KEY` e `MODEL`. Os nomes antigos são ignorados.
 
 ### 13.1 Aviso de privacidade
 
@@ -647,6 +656,24 @@ Os limites do plano gratuito do Gemini mudam com frequência. Confira os valores
 
 Se você atingir o limite, a API responde 429 com `error_code` igual a `rate_limit` (seção 12.4). Espere alguns segundos e tente de novo, ou use o Plano B (`LLM_PROVIDER=fake`).
 
+### 13.3 Usar o provider Flow
+
+O `FlowProvider` chama a API de chat do Flow (formato OpenAI/LiteLLM). Para usá-lo, preencha três variáveis no `.env`:
+
+```
+LLM_PROVIDER=flow
+API_KEY=cole-seu-token-aqui
+MODEL=nome-do-modelo-do-flow
+```
+
+- `API_KEY` é o token que o Flow espera no cabeçalho `Authorization: Bearer <token>`. O provider monta o cabeçalho sozinho: coloque só o token no `.env`, sem o prefixo `Bearer`.
+- `MODEL` não tem valor padrão: informe um modelo disponível para o seu token no Flow.
+- A URL do Flow, o tenant e o `max_tokens` são constantes de `app/providers/flow.py`, e não variáveis de ambiente.
+- Reinicie a API com `make run`. Em `POST /summaries`, o campo `provider` da resposta passa a ser `"flow"`.
+- Com `API_KEY` ou `MODEL` vazios, a API não inicia e a mensagem de erro cita o nome da variável, nunca o valor.
+
+As regras de segredo são as mesmas do Gemini: o token vai só no cabeçalho `Authorization`, nunca na URL nem no corpo, e não aparece em logs, respostas de erro, `repr` nem mensagens de erro. Falhas do Flow viram os mesmos erros 429, 502 e 504 da seção 12.4. Como o texto de `POST /summaries` também vai para o Flow, envie apenas os Sample_Texts do diretório `samples/`.
+
 ## 14. Como adicionar um provider
 
 Um provider é qualquer classe que siga a interface `LLMProvider` (um `typing.Protocol`, em `app/providers/base.py`). Para acrescentar um novo, por exemplo `MeuProvider`:
@@ -654,7 +681,9 @@ Um provider é qualquer classe que siga a interface `LLMProvider` (um `typing.Pr
 1. Crie `app/providers/meu_provider.py` com uma classe que tenha os atributos `name` e `model` (texto) e o método `async def complete(self, text: str, max_words: int) -> CompletionResult`. Ele devolve um `CompletionResult` com um `LLMOutput` e, se souber, a contagem de tokens. Quando a chamada falha, levante `LLMError` com a categoria `rate_limit`, `upstream` ou `timeout`, para que a API responda 429, 502 ou 504.
 2. Registre o provider no mapa `_BUILDERS` de `app/providers/factory.py`, com o nome e uma função que recebe `Settings` e o cliente HTTP compartilhado e devolve a instância.
 3. Inclua o nome no tipo `LLMProviderName` e os campos necessários (chave, modelo) em `Settings`, em `app/core/config.py`, e as variáveis correspondentes no `.env.example`.
-4. Escreva os testes do novo provider, sem rede (o `tests/test_gemini_provider.py` mostra como simular a resposta HTTP).
+4. Escreva os testes do novo provider, sem rede (o `tests/test_gemini_provider.py` e o `tests/test_flow_provider.py` mostram como simular a resposta HTTP).
+
+Exemplo completo: o provider do Flow. Ele tem dois arquivos em `app/providers/`: `flow.py` (a classe `FlowProvider`, que faz a chamada HTTP e converte as falhas em `LLMError`) e `flow_wire.py` (o adapter de saída, com os modelos Pydantic da resposta de chat do Flow e a conversão do texto devolvido em `LLMOutput`). Esse é o padrão para um provider cuja resposta não vem no formato interno: todo o conhecimento do formato externo fica no adapter, e o resto da aplicação não sabe que o Flow existe. O `gemini.py` e o `gemini_wire.py` seguem o mesmo desenho. Para adicionar o Flow, só mudaram esses dois arquivos, a entrada `flow` no `_BUILDERS`, o valor `flow` em `LLMProviderName` e os testes.
 
 Nenhuma rota nem o `SummaryService` muda: eles só conhecem a interface. A factory é o único lugar, fora dos próprios providers, que cita as classes concretas.
 
@@ -683,6 +712,6 @@ Um teste automatizado (`tests/test_code_style.py`) falha se encontrar acentos em
 | `make next` ou `make prev` diz que o `HEAD` não está em uma tag | Vá a uma tag com `make start N=1` (ou `make done N=<número>`). |
 | `make cut` recusa o arquivo | Só arquivos listados por `make cuttables N=<número>` podem ser trazidos. Confira o caminho e o número da Step. |
 | A porta 8000 está ocupada | Use outra porta: `make run PORT=9000`. |
-| A API não inicia e cita `GEMINI_API_KEY` | `LLM_PROVIDER=gemini` exige a chave (seção 13). Preencha a chave ou volte para `LLM_PROVIDER=fake`. |
+| A API não inicia e cita `API_KEY` ou `MODEL` | `LLM_PROVIDER=gemini` e `LLM_PROVIDER=flow` exigem `API_KEY` e `MODEL` (seção 13). Preencha os dois ou volte para `LLM_PROVIDER=fake`. Se o seu `.env` ainda usa `GEMINI_API_KEY` e `GEMINI_MODEL`, renomeie as duas variáveis para `API_KEY` e `MODEL`. |
 | Resposta 429, 502 ou 504 | O provider atingiu o limite, falhou ou demorou demais (seção 12.4). Tente de novo ou use `LLM_PROVIDER=fake`. |
 | As tags estão diferentes das que eu tinha | As tags foram republicadas (seção 8). Rode `git fetch --tags --force`. |

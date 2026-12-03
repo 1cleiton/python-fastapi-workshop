@@ -134,7 +134,7 @@ def test_llm_error_is_mapped_without_leaking_input_key_or_detail(
 ) -> None:
     # O detalhe e um segredo proposital: a resposta nunca deve le-lo.
     leaky_detail = f"{detail} {text} {key}"
-    app = build_test_app(RaisingProvider(category, leaky_detail), gemini_api_key=key)
+    app = build_test_app(RaisingProvider(category, leaky_detail), api_key=key)
 
     async def scenario() -> httpx.Response:
         async with app.router.lifespan_context(app):
@@ -207,9 +207,10 @@ def test_no_log_response_or_repr_contains_the_input_text_or_the_key(
         service_name="test",
         environment="test",
         llm_provider="gemini",
-        gemini_api_key=key,
+        api_key=key,
+        model="gemini-test-model",
     )
-    url = f"{GEMINI_BASE_URL}/models/{app_settings.gemini_model}:generateContent"
+    url = f"{GEMINI_BASE_URL}/models/{app_settings.model}:generateContent"
     reprs: list[str] = [repr(app_settings), str(app_settings)]
 
     async def run() -> httpx.Response:

@@ -13,7 +13,6 @@ from app.lifespan import lifespan
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Cria a aplicação. Sem argumento usa ``get_settings()``; testes passam a sua."""
     settings = settings or get_settings()
-    # Antes de criar o app, para que o uvicorn já escreva em JSON.
     setup_logging(settings)
 
     app = FastAPI(

@@ -7,9 +7,7 @@ from pydantic import AliasChoices, BeforeValidator, Field, SecretStr, model_vali
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
-LLMProviderName = Literal["gemini", "fake"]
-# Modelo padrão definido pelo palestrante. Pode ser trocado por GEMINI_MODEL.
-DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
+LLMProviderName = Literal["gemini", "flow", "fake"]
 
 
 def _normalize_upper(value: object) -> object:
@@ -23,7 +21,7 @@ def _normalize_lower(value: object) -> object:
 
 
 def _strip_text(value: object) -> object:
-    """Remove espaços das pontas, então uma chave só com espaços fica vazia."""
+    """Remove espaços das pontas, então um valor só com espaços fica vazio."""
     return value.strip() if isinstance(value, str) else value
 
 
@@ -58,16 +56,15 @@ class Settings(BaseSettings):
     )
     llm_provider: Annotated[LLMProviderName, BeforeValidator(_normalize_lower)] = Field(
         default="fake",
-        description="LLM provider used to summarize: gemini or fake. Case is ignored.",
+        description="LLM provider: gemini, flow or fake. Case is ignored.",
     )
-    gemini_api_key: Annotated[SecretStr, BeforeValidator(_strip_text)] = Field(
+    api_key: Annotated[SecretStr, BeforeValidator(_strip_text)] = Field(
         default=SecretStr(""),
-        description="Gemini API key. Required when llm_provider is gemini.",
+        description="LLM API key. Required when llm_provider is gemini or flow.",
     )
-    gemini_model: str = Field(
-        default=DEFAULT_GEMINI_MODEL,
-        min_length=1,
-        description="Gemini model name.",
+    model: Annotated[str, BeforeValidator(_strip_text)] = Field(
+        default="",
+        description="LLM model name. Required when llm_provider is gemini or flow.",
     )
     llm_timeout_seconds: float = Field(
         default=10.0,
@@ -76,10 +73,19 @@ class Settings(BaseSettings):
     )
 
     @model_validator(mode="after")
-    def _require_gemini_api_key(self) -> Self:
-        # A mensagem cita só o nome da variável, nunca o valor recebido.
-        if self.llm_provider == "gemini" and len(self.gemini_api_key) == 0:
-            raise ValueError("GEMINI_API_KEY is required when LLM_PROVIDER is gemini")
+    def _require_api_key_and_model_for_real_providers(self) -> Self:
+        # Com provider real, chave e modelo são obrigatórios; com fake, podem
+        # ser vazios. As mensagens citam só os nomes das variáveis e o provider,
+        # nunca o valor recebido.
+        if self.llm_provider in ("gemini", "flow"):
+            if len(self.api_key) == 0:
+                raise ValueError(
+                    f"API_KEY is required when LLM_PROVIDER is {self.llm_provider}"
+                )
+            if not self.model:
+                raise ValueError(
+                    f"MODEL is required when LLM_PROVIDER is {self.llm_provider}"
+                )
         return self
 
 

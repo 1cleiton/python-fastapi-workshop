@@ -7,7 +7,7 @@ from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from app.core.config import DEFAULT_GEMINI_MODEL, Settings, get_settings
+from app.core.config import Settings, get_settings
 
 # Variáveis que o ambiente de quem desenvolve pode ter definido.
 _VARS = (
@@ -16,6 +16,8 @@ _VARS = (
     "ENVIRONMENT",
     "LOG_LEVEL",
     "LLM_PROVIDER",
+    "API_KEY",
+    "MODEL",
     "GEMINI_API_KEY",
     "GEMINI_MODEL",
     "LLM_TIMEOUT_SECONDS",
@@ -136,20 +138,35 @@ def test_llm_defaults_without_env_file() -> None:
     settings_obj = Settings(_env_file=None)
 
     assert settings_obj.llm_provider == "fake"
-    assert settings_obj.gemini_api_key.get_secret_value() == ""
-    assert settings_obj.gemini_model == DEFAULT_GEMINI_MODEL == "gemini-4-hydrogen"
+    assert settings_obj.api_key.get_secret_value() == ""
+    assert settings_obj.model == ""
     assert settings_obj.llm_timeout_seconds == 10.0
+
+
+def test_legacy_gemini_fields_no_longer_exist() -> None:
+    settings_obj = Settings(_env_file=None)
+
+    assert not hasattr(settings_obj, "gemini_api_key")
+    assert not hasattr(settings_obj, "gemini_model")
 
 
 @pytest.mark.parametrize(
     ("raw", "expected"),
-    [("fake", "fake"), ("  FAKE ", "fake"), ("Gemini", "gemini")],
+    [
+        ("fake", "fake"),
+        ("  FAKE ", "fake"),
+        ("Gemini", "gemini"),
+        ("flow", "flow"),
+        ("  FLOW ", "flow"),
+        ("Flow", "flow"),
+    ],
 )
 def test_llm_provider_is_normalized(
     monkeypatch: pytest.MonkeyPatch, raw: str, expected: str
 ) -> None:
     monkeypatch.setenv("LLM_PROVIDER", raw)
-    monkeypatch.setenv("GEMINI_API_KEY", "key-for-normalization-test")
+    monkeypatch.setenv("API_KEY", "key-for-normalization-test")
+    monkeypatch.setenv("MODEL", "model-for-normalization-test")
 
     assert Settings(_env_file=None).llm_provider == expected
 
@@ -167,45 +184,104 @@ def test_invalid_llm_provider_fails_without_echoing_value(
     assert "groq-unknown-xyz" not in message
 
 
+@pytest.mark.parametrize("provider", ["gemini", "flow"])
 @pytest.mark.parametrize("raw_key", [None, "", "   "])
-def test_gemini_without_api_key_fails_citing_only_the_variable_name(
-    monkeypatch: pytest.MonkeyPatch, raw_key: str | None
+def test_real_provider_without_api_key_fails_citing_only_the_variable_name(
+    monkeypatch: pytest.MonkeyPatch, provider: str, raw_key: str | None
 ) -> None:
-    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("LLM_PROVIDER", provider)
+    monkeypatch.setenv("MODEL", "some-model")
     if raw_key is not None:
-        monkeypatch.setenv("GEMINI_API_KEY", raw_key)
+        monkeypatch.setenv("API_KEY", raw_key)
 
     with pytest.raises(ValidationError) as excinfo:
         Settings(_env_file=None)
 
-    assert "GEMINI_API_KEY" in str(excinfo.value)
+    message = str(excinfo.value)
+    assert "API_KEY" in message
+    assert "GEMINI_API_KEY" not in message
 
 
-def test_fake_provider_does_not_require_api_key() -> None:
-    assert Settings(_env_file=None, llm_provider="fake").llm_provider == "fake"
+@pytest.mark.parametrize("provider", ["gemini", "flow"])
+@pytest.mark.parametrize("raw_model", [None, "", "   "])
+def test_real_provider_without_model_fails_citing_only_the_variable_name(
+    monkeypatch: pytest.MonkeyPatch, provider: str, raw_model: str | None
+) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", provider)
+    monkeypatch.setenv("API_KEY", "key-abc-123")
+    if raw_model is not None:
+        monkeypatch.setenv("MODEL", raw_model)
+
+    with pytest.raises(ValidationError) as excinfo:
+        Settings(_env_file=None)
+
+    message = str(excinfo.value)
+    assert "MODEL" in message
+    assert "GEMINI_MODEL" not in message
+    assert "key-abc-123" not in message
 
 
-def test_gemini_with_api_key_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LLM_PROVIDER", "gemini")
-    monkeypatch.setenv("GEMINI_API_KEY", "key-abc-123")
-    monkeypatch.setenv("GEMINI_MODEL", "custom-model")
+def test_fake_provider_accepts_empty_api_key_and_model() -> None:
+    settings_obj = Settings(_env_file=None, llm_provider="fake")
+
+    assert settings_obj.llm_provider == "fake"
+    assert settings_obj.api_key.get_secret_value() == ""
+    assert settings_obj.model == ""
+
+
+@pytest.mark.parametrize("provider", ["gemini", "flow"])
+def test_real_provider_with_api_key_and_model_is_accepted(
+    monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", provider)
+    monkeypatch.setenv("API_KEY", "key-abc-123")
+    monkeypatch.setenv("MODEL", "custom-model")
     monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "2.5")
 
     settings_obj = Settings(_env_file=None)
 
-    assert settings_obj.llm_provider == "gemini"
-    assert settings_obj.gemini_api_key.get_secret_value() == "key-abc-123"
-    assert settings_obj.gemini_model == "custom-model"
+    assert settings_obj.llm_provider == provider
+    assert settings_obj.api_key.get_secret_value() == "key-abc-123"
+    assert settings_obj.model == "custom-model"
     assert settings_obj.llm_timeout_seconds == 2.5
 
 
-def test_empty_gemini_model_fails(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GEMINI_MODEL", "")
+def test_api_key_and_model_are_stripped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("API_KEY", "  key-abc-123\t")
+    monkeypatch.setenv("MODEL", "  custom-model ")
+
+    settings_obj = Settings(_env_file=None)
+
+    assert settings_obj.api_key.get_secret_value() == "key-abc-123"
+    assert settings_obj.model == "custom-model"
+
+
+def test_legacy_gemini_variables_are_ignored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "legacy-key-value")
+    monkeypatch.setenv("GEMINI_MODEL", "legacy-model")
+
+    settings_obj = Settings(_env_file=None)
+
+    assert settings_obj.api_key.get_secret_value() == ""
+    assert settings_obj.model == ""
+
+
+@pytest.mark.parametrize("provider", ["gemini", "flow"])
+def test_legacy_gemini_variables_do_not_satisfy_real_provider(
+    monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", provider)
+    monkeypatch.setenv("GEMINI_API_KEY", "legacy-key-value")
+    monkeypatch.setenv("GEMINI_MODEL", "legacy-model")
 
     with pytest.raises(ValidationError) as excinfo:
         Settings(_env_file=None)
 
-    assert "gemini_model" in str(excinfo.value)
+    message = str(excinfo.value)
+    assert "API_KEY" in message
+    assert "legacy-key-value" not in message
 
 
 @pytest.mark.parametrize("raw", ["0", "-1", "-0.5"])
@@ -233,8 +309,9 @@ def test_old_env_file_with_groq_variables_does_not_fail(tmp_path: Path) -> None:
 
 def test_repr_and_str_hide_the_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     secret = "key-super-secret-987"
-    monkeypatch.setenv("LLM_PROVIDER", "gemini")
-    monkeypatch.setenv("GEMINI_API_KEY", secret)
+    monkeypatch.setenv("LLM_PROVIDER", "flow")
+    monkeypatch.setenv("API_KEY", secret)
+    monkeypatch.setenv("MODEL", "some-model")
 
     settings_obj = Settings(_env_file=None)
 
@@ -247,7 +324,7 @@ def test_validation_error_does_not_contain_the_api_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     secret = "key-super-secret-987"
-    monkeypatch.setenv("GEMINI_API_KEY", secret)
+    monkeypatch.setenv("API_KEY", secret)
     monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "-1")
 
     with pytest.raises(ValidationError) as excinfo:
@@ -258,7 +335,7 @@ def test_validation_error_does_not_contain_the_api_key(
 
 # Property 14: Validação do Settings
 # Validates: Requirements 9.1, 9.2, 9.4, 9.5
-_VALID_PROVIDERS = {"gemini", "fake"}
+_VALID_PROVIDERS = {"gemini", "flow", "fake"}
 _VALID_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 _PADDING = st.text(alphabet=" \t", max_size=3)
 # Chave com prefixo "sk-" e 12 ou mais caracteres: não coincide com nenhum
@@ -278,7 +355,7 @@ def test_invalid_llm_provider_always_fails_without_api_key_in_message(
     raw: str, padding: str, api_key: str
 ) -> None:
     assume(raw.strip().lower() not in _VALID_PROVIDERS)
-    env = {"LLM_PROVIDER": f"{padding}{raw}{padding}", "GEMINI_API_KEY": api_key}
+    env = {"LLM_PROVIDER": f"{padding}{raw}{padding}", "API_KEY": api_key}
 
     with pytest.MonkeyPatch.context() as mp:
         for name, value in env.items():
@@ -301,7 +378,7 @@ def test_invalid_log_level_always_fails_without_api_key_in_message(
     raw: str, padding: str, api_key: str
 ) -> None:
     assume(raw.strip().upper() not in _VALID_LEVELS)
-    env = {"LOG_LEVEL": f"{padding}{raw}{padding}", "GEMINI_API_KEY": api_key}
+    env = {"LOG_LEVEL": f"{padding}{raw}{padding}", "API_KEY": api_key}
 
     with pytest.MonkeyPatch.context() as mp:
         for name, value in env.items():
